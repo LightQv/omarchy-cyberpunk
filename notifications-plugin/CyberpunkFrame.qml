@@ -2,7 +2,7 @@ import QtQuick
 import qs.Commons
 import qs.Commons as Commons
 
-// Presentation only. Toast.qml retains the native 4.5 notification controls.
+// Presentation only. Toast.qml retains the native notification controls.
 Canvas {
   id: root
   property color accent: Commons.Color.notifications.countdown

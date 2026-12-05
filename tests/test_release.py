@@ -106,7 +106,7 @@ class ReleaseTest(unittest.TestCase):
     def test_wrong_omarchy_version_is_refused_before_live_changes(self):
         self.fixture.control.write_text(json.dumps({"omarchy_version": "4.0.4-1"}))
         result = self.run_release(success=False)
-        self.assertIn("supports Omarchy 4.5.0-3; found 4.0.4-1", result.stdout + result.stderr)
+        self.assertIn("supports Omarchy 4.6.0-1; found 4.0.4-1", result.stdout + result.stderr)
         self.assertFalse(self.dest.exists())
         self.assertEqual(json.loads(self.fixture.config.read_text()), self.fixture.original)
 

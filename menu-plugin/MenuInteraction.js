@@ -10,7 +10,7 @@ function wheelStep(angleY, pixelY, previous) {
     return { step: step, remainder: step ? total % threshold : total, kind: kind }
 }
 
-// The native 4.5 Apps row redirects to the dock. Change only that shipped
+// The native (4.5+) Apps row redirects to the dock. Change only that shipped
 // redirect, inside this clone, before user overrides are merged. Never mutate
 // the shared defaults or override an explicitly customized user action.
 function integratedApps(items) {

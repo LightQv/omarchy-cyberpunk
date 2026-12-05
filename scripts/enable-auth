@@ -32,7 +32,7 @@ rollback() {
 trap rollback EXIT
 
 ln -s "$POLKIT_SOURCE" "$POLKIT_LINK"
-omarchy-shell shell rescanPlugins >/dev/null
+omarchy-shell shell reloadPlugins >/dev/null
 omarchy plugin list --json | jq -e --arg id "$POLKIT_ID" 'any(.[]; .id == $id and .enabled == false)' >/dev/null || die "Polkit clone not discovered"
 "$PROJECT/scripts/manage-bashrc.py" install
 "$PROJECT/scripts/verify" --repair

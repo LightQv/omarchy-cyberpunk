@@ -69,7 +69,7 @@ if pathlib.Path(sys.argv[0]).name == "omarchy-shell":
         locked = bool(control.get("locked"))
         print(json.dumps(dict(locked=locked, requested=locked, sessionLocked=locked,
                               secure=locked, passwordPam=True)))
-    elif args == ["shell", "rescanPlugins"]: print("ok")
+    elif args == ["shell", "reloadPlugins"]: print("ok")
     elif args[:2] == ["shell", "applyTheme"]:
         reply = control.pop("palette_reply_once", "ok")
         (home / "control.json").write_text(json.dumps(control))
@@ -79,7 +79,7 @@ if pathlib.Path(sys.argv[0]).name == "omarchy-shell":
                 "shell.toml": base64.b64decode(args[3]).decode()}))
         print(reply)
     else: sys.exit(2)
-elif args == ["version"]: print(control.get("omarchy_version", "4.5.0-3"))
+elif args == ["version"]: print(control.get("omarchy_version", "4.6.0-1"))
 elif args[:2] == ["plugin", "validate"]: pass
 elif args == ["plugin", "list", "--json"]:
     result = []
@@ -404,7 +404,7 @@ class LifecycleTest(unittest.TestCase):
         self.removed()
 
     def test_install_failure_before_theme_selection(self):
-        self.control.write_text(json.dumps({"fail": "shell rescanPlugins"}))
+        self.control.write_text(json.dumps({"fail": "shell reloadPlugins"}))
         # Fault applies to both install and rollback; retry must recover either.
         self.run_script("install-dev", success=False)
         self.control.write_text("{}")
