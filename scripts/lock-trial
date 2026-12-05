@@ -38,7 +38,7 @@ if [[ $mode == prepare ]]; then
   unoccupied "$LOCK_LINK" || die "plugin path is occupied: $LOCK_LINK"
   menu_enabled omarchy.lock || die "stock lock must be active"
   ln -s "$LOCK_SOURCE" "$LOCK_LINK"
-  omarchy-shell shell rescanPlugins >/dev/null
+  omarchy-shell shell reloadPlugins >/dev/null
   if ! omarchy plugin list --json | jq -e --arg id "$LOCK_ID" 'any(.[]; .id == $id and .enabled == false)' >/dev/null; then
     owned_link "$LOCK_LINK" "$LOCK_SOURCE" && rm -- "$LOCK_LINK"
     die "clone not discovered disabled; stock lock was preserved"

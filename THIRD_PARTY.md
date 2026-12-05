@@ -5,21 +5,21 @@ hashes are recorded in `scripts/omarchy-baseline.json`. See
 `docs/COMPATIBILITY.md` for source auditing and new-release acceptance.
 
 - `menu-plugin/Menu.qml`, `MenuModel.js`, `BarWidget.qml`: copied from the
-  Omarchy 4.5.0-3 menu plugin, rebased from the 4.0.4-1 HUD, under Omarchy's MIT
+  Omarchy 4.6.0-1 menu plugin, rebased from the 4.0.4-1 HUD, under Omarchy's MIT
   license; its copyright and license notice are retained in `LICENSE`.
 - `menu-plugin/LocalAppLibrary.qml` and `AppSearch.js`: copied from Omarchy
-  4.5.0-3 to retain its desktop-entry discovery, hidden-entry filtering,
+  4.6.0-1 to retain its desktop-entry discovery, hidden-entry filtering,
   icon lookup, and launch/remove behavior in a third-party menu clone.
 - `polkit-plugin/PolkitAgent.qml`, `PolkitModel.js`: copied from the installed
-  Omarchy authentication plugin, reviewed against 4.5.0-3 and given a new presentation while
+  Omarchy authentication plugin, reviewed against 4.6.0-1 and given a new presentation while
   preserving the original Polkit/PAM flow. The Omarchy MIT notice is in `LICENSE`.
 - `notifications-plugin/Service.qml`, `Toast.qml`, `DeedButton.qml` and the
-  accompanying JS modules: copied from Omarchy 4.5.0-3 under its MIT license.
+  accompanying JS modules: copied from Omarchy 4.6.0-1 under its MIT license.
   This engine began as Omapager, Copyright (c) 2026 Neil Jagdish Patel (MIT);
   its notice is included below. Delivery, privacy, DND, history, actions and
   keyboard controls remain native. `CyberpunkFrame.qml` is original presentation.
 - `osd-plugin/OsdModel.js` and the OSD IPC in `Osd.qml`: derived from Omarchy
-  4.5.0-3 under its MIT license. The display has been restyled while retaining
+  4.6.0-1 under its MIT license. The display has been restyled while retaining
   its native payload parsing, status types, and timer behavior.
 - `askpass/askpass.py`, the Bash integration, and the red/turquoise authentication
   layout are original. They require the already-installed PySide6 package.
@@ -37,7 +37,7 @@ hashes are recorded in `scripts/omarchy-baseline.json`. See
 - `theme/colors.toml` and `theme/shell.toml`: original red/turquoise palette and
   styles; no copyrighted game assets are included.
 - `lock-plugin/Service.qml` and `StockLockView.qml`: generated from the pinned
-  Omarchy 4.5.0-3 lock under its MIT license; the generator rejects
+  Omarchy 4.6.0-1 lock under its MIT license; the generator rejects
   unreviewed upstream authentication changes.
 - No CyberArch-Shell code or assets are tracked or distributed. Its public
   repository has no declared license; its menu is only a visual reference.

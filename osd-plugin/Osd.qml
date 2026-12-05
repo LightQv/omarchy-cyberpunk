@@ -1,7 +1,6 @@
 // Omarchy OSD contract with a theme-scoped Cyberpunk volume-bar presentation.
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons

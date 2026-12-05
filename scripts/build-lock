@@ -33,8 +33,9 @@ def render(stock: str) -> str:
                  '    captureReady = false\n'
                  '    if (realScreenCount() === 1 && !captureProc.running) captureProc.running = true\n'
                  '    lockRequested = true\n')
-    stock = once(stock, '    sessionLock.locked = false\n    logEvent("unlocked")',
+    stock = once(stock, '    sessionLock.locked = false\n    syncSessionLocked()\n    logEvent("unlocked")',
                  '    sessionLock.locked = false\n'
+                 '    syncSessionLocked()\n'
                  '    captureReady = false\n'
                  '    if (captureProc.running) captureProc.running = false\n'
                  '    clearCaptureProc.running = true\n'
@@ -46,8 +47,14 @@ def render(stock: str) -> str:
     stock = once(stock, '    LockView {\n', '    CyberpunkLockView {\n')
     stock = once(stock, '        backgroundPath: root.backgroundPath\n',
                  '        backgroundPath: root.captureReady ? root.capturePath : root.backgroundPath\n')
-    stock = once(stock, '        backgroundVersion: root.backgroundVersion\n',
-                 '        backgroundVersion: root.backgroundVersion + (root.captureReady ? 1 : 0)\n')
+    # 4.6 shares the desktop still's decoded cache entry. A frozen capture is a
+    # different file, so give it the lock's own URL namespace and screen size.
+    stock = once(stock, '        backgroundVersion: wallpaperRequest.version\n'
+                 '        backgroundVersionPrefix: wallpaperRequest.versionPrefix\n'
+                 '        wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)\n',
+                 '        backgroundVersion: root.captureReady ? root.backgroundVersion + 1 : wallpaperRequest.version\n'
+                 '        backgroundVersionPrefix: root.captureReady ? "lockv" : wallpaperRequest.versionPrefix\n'
+                 '        wallpaperDecodeSize: root.captureReady ? Qt.size(width, height) : Qt.size(wallpaperRequest.width, wallpaperRequest.height)\n')
     stock = once(stock, '  Process {\n    id: readlinkProc\n',
                  '''  Process {
     id: captureProc
@@ -106,7 +113,7 @@ def render_view(view: str) -> str:
                 '      anchors.verticalCenterOffset: root.fieldYOffset\n'
                  '      color: "transparent"\n'
                  '      borderSpec: Border.none()\n')
-    view = once(view, '      clip: true\n\n      TextInput {\n',
+    view = once(view, '      clip: true\n\n      transform: Translate {\n',
                 '      clip: true\n\n'
                    '''      Rectangle {
          id: inputFrame
@@ -126,7 +133,7 @@ def render_view(view: str) -> str:
                  '        font.family: Style.font.family\n'
                  '        font.pixelSize: 19\n'
                  '      }\n\n'
-                  '      TextInput {\n')
+                  '      transform: Translate {\n')
     view = once(view, '      radius: Style.cornerRadius\n      clip: true\n',
                  '      radius: 0\n      clip: true\n')
     view = once(view, '        color: Color.lock.text\n        selectionColor: Color.lock.selection\n',

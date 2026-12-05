@@ -25,7 +25,9 @@ Item {
   property bool hovered: false
   property bool selected: false              // the keyboard's card
   property double now: Date.now()
-  property real cardWidth: Style.space(380)
+  property real baseWidth: Style.space(380)
+  property real minWidth: Style.space(160)
+  property real maxWidth: Style.space(560)
   property var actions: []                   // what the sender put on the wire
   readonly property real revealFraction: motion.revealFraction
   readonly property real symbolOpacity: motion.symbolOpacity
@@ -85,6 +87,7 @@ Item {
       ? Qt.darker(Commons.Color.notifications.countdown, 1.25)
       : Commons.Color.notifications.countdown
   readonly property bool hasBody: String(row.body || "").length > 0
+  readonly property string ageText: ago()
   readonly property bool redacted: Store.redacted(row)
   // Omarchy's own toasts and bare notify-send calls name no source worth a
   // letter, and a summary that opens with its own glyph already has its mark.
@@ -181,7 +184,28 @@ Item {
     }
   }
 
-  width: cardWidth
+  // Single-line toasts without action buttons hug their text (within
+  // [minWidth, maxWidth]); body and button cards keep the standard column.
+  // At rest, single-line toasts omit the right-side stamp/close slot so left
+  // and right padding stay even, expanding smoothly on hover for the close mark.
+  // Cyberpunk keeps every card on the deck's fixed column so the centered
+  // heading/body axis and the stepped edge stay in place.
+  readonly property bool dynamicWidth: false
+  readonly property bool rightSideReserved: !dynamicWidth || hovered || ageText.length > 0
+  readonly property real naturalWidth: Math.ceil(
+    plate.contentLeftInset + plate.contentRightInset
+    + Style.space(12) * 2
+    + (thumb.visible ? thumb.width + layout.spacing : 0)
+    + titleProbe.implicitWidth + 1
+    + (titleMarks.visible ? titleMarks.width + Style.space(7) : 0)
+    + (rightSideReserved ? rightSide.width + Style.space(8) : 0)
+  )
+  readonly property real targetWidth: dynamicWidth
+      ? Math.min(maxWidth, Math.max(minWidth, naturalWidth))
+      : baseWidth
+  property real drawnWidth: targetWidth
+
+  width: drawnWidth > 0 ? drawnWidth : targetWidth
   height: body.height
 
   LayoutMirroring.enabled: Commons.I18n.rightToLeft
@@ -270,14 +294,18 @@ Item {
     x: -panelReveal.x
     width: card.width
     height: card.drawnHeight
+    clip: true
 
     Row {
       id: layout
       // Top-anchored: centred content would slide up as the card grows.
-      anchors { left: parent.left; right: parent.right; top: parent.top
+      // Always measure at targetWidth so cards collapsed behind a wider or
+      // narrower front card keep a stable wrapped height across deck motion.
+      anchors { left: parent.left; top: parent.top
                 leftMargin: plate.contentLeftInset + Style.space(70)
-                rightMargin: plate.contentRightInset + Style.space(12)
                 topMargin: plate.contentTopInset + card.contentPaddingY }
+      width: Math.max(1, card.targetWidth
+             - plate.contentLeftInset - plate.contentRightInset - Style.space(70) - Style.space(12))
       spacing: thumb.compact ? Style.space(8) : Style.space(12)
 
       // Keep real images, resolved app icons and sender glyphs, never a
@@ -298,7 +326,20 @@ Item {
 
         function entryIcon(icon) {
           var value = String(icon || "")
-          return value.charAt(0) === "/" ? Util.fileUrl(value) : value ? Quickshell.iconPath(value, true) : ""
+          if (value.charAt(0) === "/") return Util.fileUrl(value)
+          if (!value) return ""
+          var library = card.scene && card.scene.shell ? card.scene.shell.appLibrary : null
+          var indexed = library && library.iconIndex && Object.prototype.hasOwnProperty.call(library.iconIndex, value)
+            ? library.iconIndex[value] : ""
+          // User icon sets (Papercraft/Arcade) override Qt's cached themed lookup
+          // and carry ?theme= so they redraw live on theme switches.
+          if (indexed && library.userIconsPath && indexed.indexOf(library.userIconsPath) === 0)
+            return library.iconSource(value)
+          var themed = Quickshell.iconPath(value, true)
+          if (themed) return themed
+          // Qt can keep missing an installed icon; the app library's index
+          // refreshes on app changes and keeps these icons available live.
+          return indexed ? library.iconSource(value) : ""
         }
 
         // Only what the sender handed over and what is installed for its source:
@@ -320,7 +361,7 @@ Item {
           var appsRevision = DesktopEntries.applications.values.length
           var want = Icons.candidates(card.row)
           var found = [sent,
-            firstOf(want.themed, function(name) { return Quickshell.iconPath(name, true) }),
+            firstOf(want.themed, function(name) { return thumb.entryIcon(name) }),
             firstOf(want.entries, function(name) {
               var entry = DesktopEntries.heuristicLookup(name)
               return entry ? thumb.entryIcon(entry.icon) : ""
@@ -420,6 +461,18 @@ Item {
             elide: Text.ElideRight
           }
 
+          // Unwrapped measure of the headline so a single-line card can size
+          // itself to its words without feeding back into title.width. Text
+          // (not TextMetrics) shapes fallback glyphs like Nerd Font arrows at
+          // their real advance.
+          Text {
+            id: titleProbe
+            visible: false
+            textFormat: Text.PlainText
+            text: title.text
+            font: title.font
+          }
+
           Row {
             id: titleMarks
             visible: card.marks.length > 0
@@ -462,7 +515,7 @@ Item {
                 textFormat: Text.PlainText
                 id: stamp
                 anchors.centerIn: parent
-                text: card.ago()
+                text: card.ageText
                 color: card.dimColor
                 opacity: card.hovered ? 0 : 1
                 visible: opacity > 0.01

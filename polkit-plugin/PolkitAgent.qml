@@ -9,6 +9,7 @@ import qs.Commons as Commons
 import qs.Ui
 import "PolkitModel.js" as PolkitModel
 import "../lightqv.cyberpunk-lock" as LockArt
+import "../lightqv.cyberpunk-lock/AuthLayout.js" as AuthLayout
 
 Item {
   id: root
@@ -20,9 +21,22 @@ Item {
   property color border: Commons.Color.polkit.border
   property color borderError: Commons.Color.polkit.borderError
   property color scrim: Commons.Color.polkit.scrim
-  property bool closing: false
+  // Set immediately on polkit auth success or cancel so the overlay drops its
+  // exclusive keyboard focus and pointer grab without waiting for polkitd to
+  // finish tearing down the D-Bus flow.
+  property bool dismissed: false
   property bool submitted: false
+  property bool cancelRevealed: false
   property string currentMessage: ""
+  // What a command asked its next prompt to say (omarchy.polkit expect): one
+  // prompt, for that program, within a minute. Kept as currentLabel.
+  property var expected: null
+  property string currentLabel: ""
+  // The coding agent a pkexec prompt comes from ({ mark, name, light }). Its
+  // name joins the heading; the heading waits up to a second for the answer.
+  property var currentAgent: null
+  property bool requesterPending: false
+  property int requestSerial: 0
   property string currentPrompt: ""
   property string currentSupplementary: ""
   property bool responseRequired: false
@@ -37,12 +51,52 @@ Item {
   property int captureVersion: 0
   readonly property string capturePath: Quickshell.env("XDG_RUNTIME_DIR") + "/lightqv-cyberpunk-polkit.png"
   readonly property string wallpaperPath: "file://" + Quickshell.env("HOME") + "/.local/state/omarchy/current/background"
-  readonly property bool dialogVisible: polkitAgent.isActive || closing
+  // The encrypted drive being asked for (omarchy-drive-unlock), not polkit:
+  // the card unlocks it with the password itself, so a wrong one is asked again.
+  property string driveDevice: ""
+  property string driveLabel: ""
+  // Drives waiting their turn, as { device, label }: one card at a time.
+  property var driveQueue: []
+  readonly property bool dialogVisible: (polkitAgent.isActive && !dismissed) || driveDevice !== ""
+
+  onSubmittedChanged: if (submitted) hideCancel()
+
+  PointerMoveGate {
+    id: pointerGate
+    threshold: 8
+  }
+
+  function hideCancel() {
+    cancelRevealed = false
+    pointerGate.reset()
+  }
   // Fingerprint owns the view until PAM requests a password, including when
   // the clamshell gate bypasses the inaccessible sensor.
   readonly property bool fingerprintMode: fingerprintConfigured && !laptopClosed && dialogVisible && !responseRequired && !submitted && !errorFlash
 
-  function authorizationLabel(message) { return message ? PolkitModel.authorizationLabel(message, I18n.t) : I18n.t("polkit.authenticationNeeded") }
+  function authorizationLabel(message) {
+    var label = PolkitModel.singleLine(currentLabel)
+    if (label !== "") return label
+    var text = message ? PolkitModel.authorizationLabel(message, I18n.t, currentAgent ? currentAgent.name : "") : ""
+    return text !== "" ? text : I18n.t("polkit.authenticationNeeded")
+  }
+  // The command a pkexec prompt runs, shown on a dimmer second line.
+  readonly property string labelProgram: PolkitModel.singleLine(PolkitModel.promptProgram(currentMessage))
+
+  // The stock agent's IPC target: omarchy-drive-unlock and fingerprint setup
+  // call it whichever Polkit provider is enabled.
+  ShellIpc {
+    target: "omarchy.polkit"
+    function expect(program: string, label: string): string {
+      root.expected = { program: program, label: label, until: Date.now() + 60000 }
+      return "ok"
+    }
+    function unlockDrive(device: string, label: string): string {
+      root.queueDrive(device, label)
+      return "ok"
+    }
+  }
+
   function loadPamConfig(raw) { fingerprintConfigured = PolkitModel.fingerprintConfiguredFromPamConfig(raw) }
   function refreshLidState() { if (!laptopClosedProc.running) laptopClosedProc.running = true }
 
@@ -51,6 +105,8 @@ Item {
     captureReady = false
     if (!clearCaptureProc.running) clearCaptureProc.running = true
     currentMessage = ""
+    currentLabel = ""
+    clearRequester()
     currentPrompt = ""
     currentSupplementary = ""
     responseRequired = false
@@ -58,7 +114,16 @@ Item {
     failed = false
     errorFlash = false
     submitted = false
+    hideCancel()
     passwordInput.text = ""
+  }
+
+  function clearRequester() {
+    currentAgent = null
+    requesterPending = false
+    requesterTimeout.stop()
+    // A lookup still running is for a prompt that's gone.
+    requestSerial++
   }
 
   function syncFromFlow() {
@@ -73,19 +138,98 @@ Item {
     if (responseRequired) submitted = false
   }
 
-  function beginFlow() {
-    closeTimer.stop()
-    closing = false
+  function startCapture() {
     captureReady = false
     capturePending = true
     captureWait.restart()
     if (!captureProc.running) captureProc.running = true
+  }
+
+  function queueDrive(device, label) {
+    if (device === driveDevice || driveQueue.some(function(d) { return d.device === device })) return
+    driveQueue = driveQueue.concat([{ device: device, label: label }])
+    nextDrive()
+  }
+
+  function nextDrive() {
+    if (driveDevice !== "" || (polkitAgent.isActive && !dismissed) || driveQueue.length === 0) return
+    var next = driveQueue[0]
+    driveQueue = driveQueue.slice(1)
+    beginDrive(next.device, next.label)
+  }
+
+  function beginDrive(device, label) {
+    resetSnapshot()
+    driveDevice = device
+    driveLabel = label
+    currentLabel = I18n.t("polkit.unlockDrive").replace("%1", label)
+    responseRequired = true
+    startCapture()
+    scanAnimation.restart()
+    Qt.callLater(refocus)
+  }
+
+  function driveChecked(device, exitCode, error) {
+    if (exitCode === 0) driveQueue = driveQueue.filter(function(d) { return d.device !== device })
+    // An answer for a drive no longer asked for (cancelled, or set aside for polkit).
+    if (device !== driveDevice) return
+    if (exitCode !== 0 && /Incorrect passphrase|No passphrase/.test(error)) {
+      triggerFailureFeedback()
+      return
+    }
+    if (exitCode !== 0) console.warn("omarchy drive unlock failed: " + error.trim())
+    driveDevice = ""
+    resetSnapshot()
+    nextDrive()
+  }
+
+  function beginFlow() {
+    // Polkit's own request takes the card; a drive being asked for waits first in line.
+    if (driveDevice !== "") {
+      driveQueue = [{ device: driveDevice, label: driveLabel }].concat(driveQueue)
+      driveDevice = ""
+    }
+    // A new request starts fresh even if the previous flow is still tearing down.
+    dismissed = false
+    startCapture()
     submitted = false
+    hideCancel()
     passwordInput.text = ""
     refreshLidState()
     syncFromFlow()
+    // Taken here, not in syncFromFlow: Quickshell sets the flow (and isActive)
+    // before it says the request started.
+    currentLabel = PolkitModel.expectedLabel(currentMessage, expected, Date.now())
+    if (currentLabel !== "") expected = null
+    findRequester()
     scanAnimation.restart()
     Qt.callLater(refocus)
+  }
+
+  // Only a pkexec prompt names the command line its process can be found by.
+  // A lookup that hangs gives the heading back after a second.
+  function findRequester() {
+    clearRequester()
+    requesterPending = PolkitModel.promptProgram(currentMessage) !== ""
+    if (!requesterPending) return
+    requesterTimeout.restart()
+    lookUpRequester()
+  }
+
+  function lookUpRequester() {
+    if (requesterProc.running) return
+    requesterProc.forSerial = requestSerial
+    requesterProc.command = ["python3", Quickshell.env("OMARCHY_PATH") + "/shell/plugins/polkit/requester.py", PolkitModel.promptProgram(currentMessage)]
+    requesterProc.running = true
+  }
+
+  function dismissPolkit() {
+    dismissed = true
+    // A queued drive may already have taken the card if cancelRequest() ran first.
+    if (driveDevice === "") {
+      resetSnapshot()
+      nextDrive()
+    }
   }
 
   function refocus() {
@@ -95,6 +239,19 @@ Item {
   }
 
   function submitResponse() {
+    if (driveDevice !== "") {
+      if (submitted) return
+      submitted = true
+      errorFlash = false
+      driveUnlock.secret = passwordInput.text
+      driveUnlock.device = driveDevice
+      driveUnlock.command = ["udisksctl", "unlock", "--no-user-interaction", "--block-device", driveDevice, "--key-file", "/dev/stdin"]
+      driveUnlock.stdinEnabled = true
+      driveUnlock.running = true
+      passwordInput.text = ""
+      keyCatcher.forceActiveFocus()
+      return
+    }
     var flow = polkitAgent.flow
     if (!flow || !flow.isResponseRequired) return
     submitted = true
@@ -106,11 +263,12 @@ Item {
 
   function cancelRequest() {
     var flow = polkitAgent.flow
-    passwordInput.text = ""
-    submitted = false
-    closing = true
-    closeTimer.restart()
-    if (flow) flow.cancelAuthenticationRequest()
+    var hadDrive = driveDevice !== ""
+    driveDevice = ""
+    if (!hadDrive && polkitAgent.isActive) dismissed = true
+    resetSnapshot()
+    if (!hadDrive && flow) flow.cancelAuthenticationRequest()
+    nextDrive()
   }
 
   function triggerFailureFeedback() {
@@ -123,11 +281,6 @@ Item {
     Qt.callLater(refocus)
   }
 
-  Timer {
-    id: closeTimer
-    interval: 300
-    onTriggered: { closing = false; resetSnapshot() }
-  }
   Timer {
     id: errorTimer
     interval: 1200
@@ -179,6 +332,41 @@ Item {
     onFileChanged: reload()
   }
   Process {
+    id: requesterProc
+    property int forSerial: 0
+    stdout: StdioCollector { id: requesterOut; waitForEnd: true }
+    onExited: {
+      if (forSerial === root.requestSerial) {
+        requesterTimeout.stop()
+        if (root.dialogVisible) root.currentAgent = PolkitModel.parseRequester(requesterOut.text)
+        root.requesterPending = false
+      } else if (root.requesterPending) {
+        Qt.callLater(root.lookUpRequester)
+      }
+    }
+  }
+  Timer {
+    id: requesterTimeout
+    interval: 1000
+    onTriggered: {
+      root.requestSerial++
+      root.requesterPending = false
+    }
+  }
+  // The password goes over stdin, never argv, and closing stdin ends it.
+  Process {
+    id: driveUnlock
+    property string secret: ""
+    property string device: ""
+    stderr: StdioCollector { id: driveUnlockError; waitForEnd: true }
+    onStarted: {
+      write(secret)
+      secret = ""
+      stdinEnabled = false
+    }
+    onExited: function(exitCode) { root.driveChecked(device, exitCode, String(driveUnlockError.text || "")) }
+  }
+  Process {
     id: laptopClosedProc
     command: ["bash", "-c", "omarchy-hw-laptop-closed && echo closed || echo open"]
     stdout: StdioCollector { id: laptopClosedOut; waitForEnd: true }
@@ -191,7 +379,13 @@ Item {
     onAuthenticationRequestStarted: root.beginFlow()
     onIsActiveChanged: {
       if (isActive) root.syncFromFlow()
-      else if (!root.closing) root.resetSnapshot()
+      else {
+        root.dismissed = false
+        if (root.driveDevice === "") {
+          root.resetSnapshot()
+          root.nextDrive()
+        }
+      }
     }
     onIsRegisteredChanged: {
       if (isRegistered) console.log("omarchy polkit agent registered")
@@ -210,8 +404,8 @@ Item {
     function onSupplementaryMessageChanged() { root.syncFromFlow() }
     function onFailedChanged() { root.syncFromFlow() }
     function onAuthenticationFailed() { root.syncFromFlow(); root.triggerFailureFeedback() }
-    function onAuthenticationSucceeded() { root.closing = true; closeTimer.restart() }
-    function onAuthenticationRequestCancelled() { root.closing = true; closeTimer.restart() }
+    function onAuthenticationSucceeded() { root.dismissPolkit() }
+    function onAuthenticationRequestCancelled() { root.dismissPolkit() }
   }
 
   PanelWindow {
@@ -254,7 +448,20 @@ Item {
       red: root.accent
       cyan: root.border
     }
-    MouseArea { anchors.fill: parent; onClicked: root.refocus() }
+    // Pointer movement (or a click) reveals a mouse route to abort.
+    HoverHandler {
+      onPointChanged: {
+        if (hovered && !root.cancelRevealed && pointerGate.moved(panel.contentItem, point.position))
+          root.cancelRevealed = true
+      }
+    }
+    MouseArea {
+      anchors.fill: parent
+      onClicked: {
+        root.cancelRevealed = true
+        root.refocus()
+      }
+    }
 
     LockArt.LockHud {
       id: hud
@@ -280,17 +487,59 @@ Item {
       signalPulse: rhythm.intensity
       onLoginRequested: if (root.responseRequired && !root.submitted && !root.fingerprintMode) root.submitResponse()
     }
-    Text {
+    Column {
       x: (parent.width - hud.fieldWidth) / 2
       y: hud.fieldCenter - hud.fieldHeight / 2 - 128
       width: hud.fieldWidth
-      text: root.authorizationLabel(root.currentMessage)
+      spacing: 2
+      // Wait for the requester lookup when the heading would name it.
+      visible: !root.requesterPending || PolkitModel.singleLine(root.currentLabel) !== ""
+      Text {
+        width: parent.width
+        text: root.authorizationLabel(root.currentMessage)
+        textFormat: Text.PlainText
+        maximumLineCount: 1
+        color: root.foreground
+        font.family: root.fontFamily
+        font.pixelSize: 11
+        elide: Text.ElideRight
+        opacity: 0.8
+      }
+      Text {
+        width: parent.width
+        visible: text !== ""
+        text: root.labelProgram
+        textFormat: Text.PlainText
+        maximumLineCount: 1
+        color: root.foreground
+        font.family: root.fontFamily
+        font.pixelSize: 10
+        elide: Text.ElideMiddle
+        opacity: 0.5
+      }
+    }
+    Text {
+      id: abortControl
+      readonly property real shown: root.cancelRevealed ? 1 : 0
+      anchors.horizontalCenter: parent.horizontalCenter
+      y: hud.fieldCenter - hud.fieldHeight / 2 - AuthLayout.fieldY + AuthLayout.promptHeight + 10
+      visible: shown > 0
+      opacity: abortArea.containsMouse ? 1 : 0.72
+      text: "[ ABORT ]"
       textFormat: Text.PlainText
-      color: root.foreground
+      color: abortArea.containsMouse ? root.accent : root.foreground
       font.family: root.fontFamily
-      font.pixelSize: 11
-      elide: Text.ElideRight
-      opacity: 0.8
+      font.pixelSize: 12
+      font.letterSpacing: 2
+      MouseArea {
+        id: abortArea
+        anchors.fill: parent
+        anchors.margins: -6
+        enabled: root.cancelRevealed
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: root.cancelRequest()
+      }
     }
     Item {
       id: keyCatcher
@@ -360,6 +609,7 @@ Item {
         readOnly: root.submitted || root.errorFlash
         enabled: root.dialogVisible
         onAccepted: root.submitResponse()
+        onTextEdited: root.hideCancel()
         Keys.onPressed: function(event) {
           if (event.key === Qt.Key_Escape) { root.cancelRequest(); event.accepted = true }
         }

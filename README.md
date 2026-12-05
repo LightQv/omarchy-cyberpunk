@@ -6,7 +6,7 @@
 
 Neon accents. Angular interfaces. A Cyberpunk setup you control.
 
-![Omarchy](https://img.shields.io/badge/Omarchy-4.5.0--3-ff3045?style=for-the-badge)
+![Omarchy](https://img.shields.io/badge/Omarchy-4.6.0--1-ff3045?style=for-the-badge)
 ![Hyprland](https://img.shields.io/badge/Hyprland-53e3d2?style=for-the-badge&logo=hyprland&logoColor=07090e)
 ![Quickshell](https://img.shields.io/badge/Quickshell-Qt_6-ff3045?style=for-the-badge&logo=qt&logoColor=white)
 ![Status](https://img.shields.io/badge/Status-Development-53e3d2?style=for-the-badge)
@@ -86,7 +86,7 @@ controlled; actual audio is unchanged.
 | --- | --- |
 | **Desktop** | Palette-derived shell colors, directional window borders and 13 bundled wallpapers. |
 | **Menu** | Curved command/App rows, search, stable hover, wheel navigation and mirrored Keybindings. |
-| **Notifications** | Top-centered warning banners with the Cyberpunk blink/reveal/unreveal sequence and theme accents at every urgency. Native 4.5 stacks, DND, history and links; action buttons appear on hover or keyboard selection. |
+| **Notifications** | Top-centered warning banners with the Cyberpunk blink/reveal/unreveal sequence and theme accents at every urgency. Native 4.6 stacks, DND, history and links; action buttons appear on hover or keyboard selection. |
 | **OSD** | Turquoise volume, red mute and centered action messages; native brightness, media and microphone payloads. |
 | **Sudo / Polkit** | Frozen/dimmed backdrop, beveled password masks, a single padded red caret and cut-corner actions. |
 | **Session lock** | Matching wallpaper/prompt and a brief settling effect, with pinned native PAM and secure session-lock handling. |
@@ -123,7 +123,7 @@ Omarchy includes those alongside the bundled collection.
 
 ## Requirements
 
-- **Omarchy 4.5.0-3** in a running Hyprland/Wayland session.
+- **Omarchy 4.6.0-1** in a running Hyprland/Wayland session.
 - Omarchy's Quickshell/Qt 6 environment, Python/PySide6, Bash, `jq`, `flock` and `grim`.
 - An unlocked, PAM-ready session with stock menu, Polkit, notifications, OSD and
   lock plugins enabled before first installation.
@@ -144,7 +144,7 @@ before removing the existing installation. Custom lock activation remains gated
 by safe mode and needs separate lock/unlock acceptance.
 
 The Cyberpunk menu keeps Apps inside its application-index HUD instead of the
-4.5 dock launcher. This follows the existing menu component switch:
+stock dock launcher. This follows the existing menu component switch:
 `cyberpunk disable menu` or selecting a regular theme restores the stock route;
 `cyberpunk enable menu` restores the integrated Apps view on Cyberpunk. Explicit
 user menu actions still take precedence. No global menu override is installed.
@@ -378,6 +378,11 @@ Preferences and private backups are retained. Foreign files, edited markers and
 different active clones are protected. Development checkouts remain untouched.
 
 ## Validation and limitations
+
+The **Omarchy 4.6.0-1** port passes the checkout regression suite and the
+isolated component tests against the signature-verified package. Live acceptance
+on 4.6 is still pending; see the
+[compatibility guide](docs/COMPATIBILITY.md#46-port-and-pending-qualification).
 
 Cyberpunk **v0.2.6** passed **97 regression tests** on **Omarchy 4.5.0-3**.
 Live acceptance covered notification presentation, integrated Apps, preserved

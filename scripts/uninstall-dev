@@ -77,7 +77,7 @@ for index in "${!plugin_paths[@]}"; do
     ln -s "$source" "$path"
   fi
 done
-omarchy-shell shell rescanPlugins >/dev/null
+omarchy-shell shell reloadPlugins >/dev/null
 omarchy menu close >/dev/null 2>&1 || true
 for index in 0 1 2 3; do
   path=${plugin_paths[index]}; id=${plugin_ids[index]}
@@ -133,7 +133,7 @@ for index in "${!plugin_paths[@]}"; do
     fi
     if [[ -d $path && ! -L $path && -f $PROJECT/managed.json ]]; then
       python -B "$PROJECT/scripts/release.py" remove-path "$path"
-      omarchy-shell shell rescanPlugins >/dev/null
+      omarchy-shell shell reloadPlugins >/dev/null
     else
       omarchy plugin remove "$id" --yes
     fi

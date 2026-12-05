@@ -103,6 +103,20 @@ ShellRoot {
         }
         require(typeof lockView.dropsAutoRepeat === "function" && lockView.dropsAutoRepeat(Qt.Key_A), "Wake-key repeat protection lost")
         require(!lockView.dropsAutoRepeat(Qt.Key_Backspace), "Backspace repeat broken")
+        // 4.6 opens Keybindings in-process; it must keep the mirrored HUD wheel.
+        menu.mode = "keybindings"
+        require(menu.mirroredBindings && menu.wheelActive, "In-process Keybindings lost the mirrored wheel")
+        menu.mode = "menu"
+        // omarchy-drive-unlock asks the enabled Polkit provider; queue and
+        // abort within one turn so no overlay is ever mapped.
+        require(typeof polkit.queueDrive === "function" && typeof polkit.authorizationLabel === "function",
+                "Polkit drive unlock contract missing")
+        polkit.queueDrive("/dev/cyberpunk-test", "Test · 1G")
+        require(polkit.driveDevice === "/dev/cyberpunk-test" && polkit.dialogVisible && polkit.responseRequired,
+                "Drive unlock request did not take the card")
+        polkit.cancelRequest()
+        require(polkit.driveDevice === "" && !polkit.dialogVisible && polkit.driveQueue.length === 0,
+                "Drive unlock cancel left the card open")
         console.log("CYBERPUNK_45_COMPONENTS_OK")
         Qt.quit()
       } catch (error) {
@@ -269,19 +283,19 @@ ShellRoot {
     mask: Region {}
     CyberNotifications.Toast {
       id: plain
-      cardWidth: 550
+      baseWidth: 550
       row: Store.normalise({key: "plain", app: "CyberpunkMissingFixtureApp", summary: "<b>Centered heading</b>", body: "Centered body", duration: 0})
     }
     CyberNotifications.Toast {
       id: pictured
       y: 100
-      cardWidth: 550
+      baseWidth: 550
       row: Store.normalise({key: "image", app: "CyberpunkMissingFixtureApp", summary: "Screenshot", body: "Thumbnail retained", image: Quickshell.env("CYBERPUNK_TEST_IMAGE"), duration: 0})
     }
     CyberNotifications.Toast {
       id: missing
       y: 200
-      cardWidth: 550
+      baseWidth: 550
       row: Store.normalise({key: "missing", app: "CyberpunkMissingFixtureApp", summary: "Missing image", image: "/nonexistent-cyberpunk-fixture.png", duration: 0})
     }
   }
@@ -405,7 +419,7 @@ ShellRoot {
 
     def run_components(self, qml, marker):
         package = Path(PACKAGE)
-        with tempfile.TemporaryDirectory(prefix="cyberpunk-45-test-", dir="/tmp/opencode") as directory:
+        with tempfile.TemporaryDirectory(prefix="cyberpunk-45-test-", dir=os.environ.get("CYBERPUNK_TEST_TMPDIR")) as directory:
             base = Path(directory)
             home = base / "home"
             current = home / ".local/state/omarchy/current"

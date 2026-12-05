@@ -28,7 +28,7 @@ rollback() {
 }
 trap rollback EXIT
 ln -s "$OSD_SOURCE" "$OSD_LINK"
-omarchy-shell shell rescanPlugins >/dev/null
+omarchy-shell shell reloadPlugins >/dev/null
 "$PROJECT/scripts/verify" --repair
 trap - EXIT
 printf 'Cyberpunk: OSD clone installed and active.\n'

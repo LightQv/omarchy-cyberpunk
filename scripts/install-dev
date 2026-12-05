@@ -79,7 +79,7 @@ ln -s "$POLKIT_SOURCE" "$POLKIT_LINK"
 ln -s "$NOTIFY_SOURCE" "$NOTIFY_LINK"
 ln -s "$OSD_SOURCE" "$OSD_LINK"
 ln -s "$LOCK_SOURCE" "$LOCK_LINK"
-omarchy-shell shell rescanPlugins >/dev/null
+omarchy-shell shell reloadPlugins >/dev/null
 # Native rescan launches an asynchronous registry scan. Do not treat its IPC
 # return as completed discovery, or advance while any clone is active/missing.
 ids=$(jq -cn --args '$ARGS.positional' "$PLUGIN_ID" "$POLKIT_ID" "$NOTIFY_ID" "$OSD_ID" "$LOCK_ID")
